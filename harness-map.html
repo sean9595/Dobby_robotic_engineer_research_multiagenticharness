@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dobby · 로봇 제어·학습 하네스 운영 지도</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --font-size-base: 15px;
+      --background: #fafcfb;
+      --foreground: #162e34;
+      --muted-foreground: #465e62;
+      --border: #b9c9c7;
+      --primary: #146a5e;
+      --primary-foreground: #fff;
+      --viz-series-1: #146a5e;
+      font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR",
+        system-ui, sans-serif;
+      background: var(--background);
+      color: var(--foreground);
+      font-size: var(--font-size-base);
+      line-height: 1.55;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #142323;
+        --foreground: #e6f1ee;
+        --muted-foreground: #b1c5c0;
+        --border: #536b67;
+        --primary: #a1e4d0;
+        --primary-foreground: #12332d;
+        --viz-series-1: #a1e4d0;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 50rem; margin: 0 auto; padding: clamp(14px, 4vw, 32px); }
+    h1 { font-size: clamp(1.45rem, 4vw, 2rem); line-height: 1.22; margin: 0; }
+    p { margin: 0; }
+    .hm-intro { color: var(--muted-foreground); margin-bottom: 16px; }
+    .viz-controls { display: flex; flex-wrap: wrap; gap: 7px; }
+    .btn {
+      background: var(--background);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      color: var(--foreground);
+      cursor: pointer;
+      font: inherit;
+      font-weight: 500;
+      max-width: 100%;
+      min-height: 36px;
+      padding: 5px 11px;
+    }
+    .btn:hover { border-color: var(--primary); }
+    .btn[aria-pressed="true"] {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-foreground);
+    }
+    .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+    .cursor-interaction { cursor: pointer; }
+    .text-small { font-size: .88rem; }
+    hr { border: 0; border-top: 1px solid var(--border); margin: 0; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; margin: -1px;
+      overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+    @media (pointer: coarse) { .btn { min-height: 44px; } }
+  </style>
+</head>
+<body>
+<main id="research-harness-map">
+  <style>
+    #research-harness-map {
+      --hm-edge: color-mix(in srgb, var(--foreground) 53%, var(--background));
+      --hm-rule: color-mix(in srgb, var(--foreground) 27%, var(--background));
+      --hm-side: color-mix(in srgb, var(--foreground) 8%, var(--background));
+      --hm-link: color-mix(in srgb, var(--foreground) 51%, var(--background));
+      container-type: inline-size;
+      color: var(--foreground);
+    }
+    #research-harness-map .hm-heading { margin-bottom: calc(var(--font-size-base) * .6); }
+    #research-harness-map .hm-figure { margin: var(--font-size-base) 0 0; }
+    #research-harness-map .hm-board { position: relative; }
+    #research-harness-map .hm-nodes {
+      display: grid; position: relative; grid-template-columns: repeat(3, minmax(0, 1fr));
+      align-items: center; justify-items: stretch; gap: 22px clamp(22px, 6%, 54px);
+      padding: 3px 22px 5px;
+    }
+    #research-harness-map .hm-nodes[data-scene="flow"] {
+      grid-template-areas: "a b c" "f e d";
+    }
+    #research-harness-map .hm-nodes[data-scene="rules"],
+    #research-harness-map .hm-nodes[data-scene="resume"],
+    #research-harness-map .hm-nodes[data-scene="audit"] {
+      grid-template-areas: "a b d" "a c d";
+    }
+    #research-harness-map .hm-nodes[data-scene="audit"] { padding-bottom: 18px; }
+    #research-harness-map .hm-node {
+      min-width: 0; display: grid; justify-items: center; align-content: center;
+      --hm-mark: var(--hm-edge);
+      --hm-markfill: color-mix(in srgb, var(--foreground) 8%, var(--background));
+    }
+    #research-harness-map .hm-node[data-selected="yes"] {
+      --hm-mark: var(--viz-series-1);
+      --hm-markfill: color-mix(in srgb, var(--viz-series-1) 17%, var(--background));
+    }
+    #research-harness-map .hm-object {
+      display: block; width: min(100%, 150px); min-width: 0;
+    }
+    #research-harness-map .hm-object svg { display: block; width: 100%; height: auto; }
+    #research-harness-map .hm-words {
+      display: grid; justify-items: center; gap: 2px; min-width: 0;
+      text-align: center; word-break: keep-all; overflow-wrap: anywhere;
+    }
+    #research-harness-map .hm-person {
+      color: color-mix(in srgb, var(--foreground) 50%, var(--muted-foreground));
+    }
+    #research-harness-map .hm-person span { display: inline-block; }
+    #research-harness-map .hm-wires {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      overflow: visible; pointer-events: none;
+    }
+    #research-harness-map .hm-wire {
+      fill: none; stroke: var(--hm-link); stroke-width: 1.25;
+      stroke-linejoin: round; stroke-linecap: round;
+    }
+    #research-harness-map .hm-wire.hm-active { stroke: var(--viz-series-1); }
+    #research-harness-map .hm-wire.hm-return { stroke-dasharray: 3 4; }
+    #research-harness-map .hm-detail {
+      display: flex; flex-wrap: wrap; align-items: baseline;
+      column-gap: calc(var(--font-size-base) * .7); row-gap: 3px;
+      padding-top: calc(var(--font-size-base) * .5);
+      word-break: keep-all; overflow-wrap: anywhere;
+    }
+    #research-harness-map .hm-detail strong { font-weight: 500; }
+    #research-harness-map .hm-detail span { flex: 1 1 270px; }
+    #research-harness-map .hm-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+    #research-harness-map .hm-face { fill: var(--background); stroke: var(--hm-edge); }
+    #research-harness-map .hm-side { fill: var(--hm-side); stroke: var(--hm-edge); }
+    #research-harness-map .hm-fold { fill: var(--hm-side); stroke: var(--hm-rule); }
+    #research-harness-map .hm-rule { fill: none; stroke: var(--hm-rule); }
+    #research-harness-map .hm-ink { fill: none; stroke: var(--hm-edge); }
+    #research-harness-map .hm-signal { fill: none; stroke: var(--hm-mark); stroke-width: 1.8; }
+    #research-harness-map .hm-key { fill: var(--hm-markfill); stroke: var(--hm-mark); }
+    #research-harness-map .hm-dot { fill: var(--hm-mark); stroke: none; }
+    #research-harness-map .hm-object svg,
+    #research-harness-map .hm-defs { stroke-width: 1.05; stroke-linejoin: round; stroke-linecap: round; }
+    @container (max-width: 540px) {
+      #research-harness-map .hm-nodes {
+        display: flex; flex-direction: column; align-items: stretch;
+        padding: 2px 4px 2px 21px; gap: 13px;
+      }
+      #research-harness-map .hm-nodes[data-scene="audit"] { padding-bottom: 2px; }
+      #research-harness-map .hm-node {
+        grid-template-columns: minmax(82px, 116px) minmax(0, 1fr);
+        column-gap: 24px; align-items: center; justify-items: start;
+      }
+      #research-harness-map .hm-words { text-align: left; justify-items: start; }
+      #research-harness-map .hm-detail { align-items: start; }
+    }
+  </style>
+
+  <h1 class="hm-heading">로봇 제어·학습 하네스 운영 지도</h1>
+  <p class="hm-intro">단계를 선택해 담당자, 산출물과 다음 단계의 통과 조건을 확인하세요.</p>
+  <div class="viz-controls" role="group" aria-label="살펴볼 운영 상황">
+    <button type="button" class="btn" data-view="flow" aria-pressed="true">전체 흐름</button>
+    <button type="button" class="btn" data-view="rules" aria-pressed="false">규칙 관리</button>
+    <button type="button" class="btn" data-view="resume" aria-pressed="false">중단·재개</button>
+    <button type="button" class="btn" data-view="audit" aria-pressed="false">검증·수정</button>
+  </div>
+
+  <svg class="hm-defs" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <g id="hm-sheet">
+        <path class="hm-side" d="M0 72H105L113 64V0l2 3v63l-9 9H2Z"/>
+        <path class="hm-face" d="M0 0H113V63l-9 9H0Z"/>
+        <path class="hm-fold" d="M104 72v-9h9"/>
+      </g>
+      <g id="hm-paper-lines" class="hm-rule">
+        <path d="M0 0h31m-31 6h34m-34 6h26m-26 6h32"/>
+      </g>
+      <symbol id="hm-brief" viewBox="0 0 160 88">
+        <g transform="matrix(.92 .19 -.38 .74 36 3)">
+          <g transform="translate(1 8)"><use href="#hm-sheet"/></g>
+          <use href="#hm-sheet"/>
+          <path class="hm-key" d="M10 9h63v7H10Z"/>
+          <path class="hm-rule" d="M10 24h89m-67 10h47m-47 13h61m-61 13h42"/>
+          <path class="hm-ink" d="M13 29h11v9H13Zm0 13h11v9H13Zm0 13h11v9H13Z"/>
+          <path class="hm-signal" d="m14 32 3 3 5-6m-8 16 3 3 5-6"/>
+        </g>
+      </symbol>
+      <symbol id="hm-assignment" viewBox="0 0 160 88">
+        <g transform="matrix(.91 .18 -.40 .72 35 6)">
+          <path class="hm-side" d="M2 8h37l7 7h72v54H2Z"/>
+          <path class="hm-face" d="M1 3h36l8 7h71v59H1Z"/>
+          <path class="hm-side" d="M1 69h115l2-2 1-47h-2l-2 3H10Z"/>
+          <path class="hm-face" d="M10 18h109l-5 52H1Z"/>
+          <path class="hm-key" d="M18 38h20v13H18Z"/>
+          <path class="hm-signal" d="M38 44h17m0-15v30m0-30h15m-15 15h15m-15 15h15"/>
+          <path class="hm-ink" d="M71 25h28v8H71Zm0 15h28v8H71Zm0 15h28v8H71Z"/>
+        </g>
+      </symbol>
+      <g id="hm-compute-tray">
+        <path class="hm-face" d="m3 22 27-15 86 13-25 16Z"/>
+        <path class="hm-side" d="m3 22 88 14v9L3 31Z"/>
+        <path class="hm-fold" d="m91 36 25-16v9L91 45Z"/>
+        <path class="hm-rule" d="m36 13 61 9m-69-5 49 7"/>
+        <path class="hm-signal" d="m12 27 12 2m5 1 6 1"/>
+        <circle class="hm-dot" cx="79" cy="38.2" r="1.55"/>
+      </g>
+      <symbol id="hm-workers" viewBox="0 0 160 88">
+        <g transform="translate(19 5)"><use href="#hm-compute-tray" y="26"/><use href="#hm-compute-tray" y="13"/><use href="#hm-compute-tray"/></g>
+      </symbol>
+      <symbol id="hm-replay" viewBox="0 0 160 88">
+        <g transform="matrix(.92 .19 -.38 .74 36 5)">
+          <use href="#hm-sheet"/>
+          <path class="hm-key" d="M9 8h41v6H9Z"/>
+          <path class="hm-rule" d="M9 19h94M9 38h94M9 60h94M25 21v38m25-38v38m25-38v38"/>
+          <path class="hm-ink" d="M10 31h15l5-5 8 8 8-12 8 10h12l6-4 9 5h18"/>
+          <path class="hm-signal" d="M10 53h15l5-5 8 8 8-12 8 10h12l6-4 9 5h18"/>
+          <path class="hm-rule" d="M46 18v43" stroke-dasharray="2 3"/>
+        </g>
+      </symbol>
+      <symbol id="hm-figure" viewBox="0 0 160 88">
+        <g transform="matrix(.92 .19 -.38 .74 34 6)">
+          <path class="hm-side" d="M0 0h119v69l-2 3H1Z"/>
+          <path class="hm-face" d="M0 0h117v69H0Z"/>
+          <path class="hm-rule" d="M9 10h38m18 0h38M12 20v38h39m14-38v38h40"/>
+          <path class="hm-ink" d="M18 28h12m-7 8h17m-12 10h15m27-18h18m-17 8h14m-4 10h17"/>
+          <path class="hm-key" d="m25 24 4 4-4 4-4-4Zm8 8 4 4-4 4-4-4Zm2 10 4 4-4 4-4-4Zm45-18 4 4-4 4-4-4Zm-1 8 4 4-4 4-4-4Zm10 10 4 4-4 4-4-4Z"/>
+        </g>
+      </symbol>
+      <symbol id="hm-manuscript" viewBox="0 0 160 88">
+        <g transform="matrix(.87 .17 -.37 .72 38 3)">
+          <g transform="translate(5 9)"><use href="#hm-sheet"/></g>
+          <g transform="translate(2 4)"><use href="#hm-sheet"/></g>
+          <use href="#hm-sheet"/>
+          <path class="hm-key" d="M12 9h83v6H12Z"/>
+          <path class="hm-rule" d="M24 21h58m-71 8h91"/>
+          <use href="#hm-paper-lines" x="11" y="37"/>
+          <path class="hm-ink" d="M63 36h33v16H63Zm0 5h33m-21-5v16"/>
+          <path class="hm-rule" d="M11 60h30m22-2h32"/>
+        </g>
+      </symbol>
+      <symbol id="hm-registry" viewBox="0 0 160 88">
+        <g transform="matrix(.92 .19 -.38 .74 36 5)">
+          <use href="#hm-sheet"/>
+          <path class="hm-key" d="M9 8h94v12H9Z"/>
+          <path class="hm-rule" d="M9 20h94v41H9ZM29 20v41m39-41v41m-59-27h94M9 48h94"/>
+          <path class="hm-signal" d="m14 27 3 3 6-7m-9 18 3 3 6-7"/>
+          <path class="hm-ink" d="M14 55h9m12-28h21m-21 14h24m-24 14h15m23-28h21m-21 14h17"/>
+        </g>
+      </symbol>
+      <symbol id="hm-retry" viewBox="0 0 160 88">
+        <g transform="matrix(.93 .18 -.37 .74 32 5)">
+          <path class="hm-face" d="M2 3h99v30H2Z"/>
+          <path class="hm-rule" d="M13 13h49m-49 9h31"/>
+          <path class="hm-ink" d="M76 12v10m7-10v10"/>
+          <path class="hm-side" d="M17 37h101v30l-2 4H18Z"/>
+          <path class="hm-face" d="M16 35h101v32H16Z"/>
+          <path class="hm-rule" d="M27 47h52m-52 10h31"/>
+          <path class="hm-key" d="m88 43 12 8-12 8Z"/>
+        </g>
+      </symbol>
+      <symbol id="hm-revise" viewBox="0 0 160 88">
+        <g transform="matrix(.92 .19 -.38 .74 36 5)">
+          <use href="#hm-sheet"/>
+          <path class="hm-rule" d="M10 12h52m-52 8h78m-78 40h81"/>
+          <path class="hm-ink" d="M12 30h89m-89 10h89m-89 10h89"/>
+          <path class="hm-key" d="M48 25h23v11H48Zm20 20h17v11H68Z"/>
+          <path class="hm-signal" d="M70 30h12l1 15" stroke-dasharray="2 2"/>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
+  <figure class="hm-figure" aria-label="담당자와 산출물 사이의 인계 경로">
+    <span id="hm-route-description" class="sr-only"></span>
+    <div class="hm-board">
+      <svg class="hm-wires" aria-hidden="true" focusable="false">
+        <defs>
+          <marker id="hm-arrow" refX="6" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="m1 1 5 3-5 3" fill="none" stroke="var(--hm-link)" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="hm-arrow-active" refX="6" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="m1 1 5 3-5 3" fill="none" stroke="var(--viz-series-1)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+        </defs>
+        <g class="hm-lines"></g>
+      </svg>
+      <div class="hm-nodes" data-scene="flow" role="group" aria-label="선택할 연구 단계" aria-describedby="hm-route-description"></div>
+    </div>
+    <hr>
+    <figcaption class="hm-detail" aria-live="polite" aria-atomic="true">
+      <strong class="hm-detail-title"></strong><span class="hm-detail-value"></span>
+    </figcaption>
+  </figure>
+  <noscript>비교 조건 확정 → 데이터·학습 → runtime 연결 → 폐루프 평가 → 독립 검산 → 도표와 원고</noscript>
+</main>
+<script>
+(() => {
+  const root = document.getElementById("research-harness-map");
+  const board = root.querySelector(".hm-board");
+  const nodes = root.querySelector(".hm-nodes");
+  const lines = root.querySelector(".hm-lines");
+  const wires = root.querySelector(".hm-wires");
+  const detail = root.querySelector(".hm-detail");
+  const detailTitle = root.querySelector(".hm-detail-title");
+  const detailValue = root.querySelector(".hm-detail-value");
+  const routeDescription = root.querySelector("#hm-route-description");
+  const views = Array.from(root.querySelectorAll("[data-view]"));
+  const ns = "http://www.w3.org/2000/svg";
+  detail.id = "hm-selected-record";
+  board.id = "hm-process-graph";
+
+  const steps = {
+    plan: {
+      name: "비교 조건 확정", role: "연구 책임자", record: "비교 명세", art: "brief",
+      rule: "바꿀 모델이나 controller 블록, 유지할 gain과 sample time, 평가 궤적·payload·외란, 지표와 실패 처리 기준을 정한다."
+    },
+    train: {
+      name: "데이터·학습", role: "학습 담당", record: "모델·평가 로그", art: "registry",
+      rule: "일반화 대상인 궤적·payload·세션으로 데이터를 분할한다. 학습 예산과 모델 버전을 남기고 held-out 입력에서 오차를 확인한다."
+    },
+    bind: {
+      name: "Runtime 연결", role: "통합·제어 담당", record: "Export 대조표", art: "assignment",
+      rule: "학습 모델과 export 파일의 hash, 입력 순서·좌표계·단위, 전처리를 고정한다. 같은 입력에서 참조 코드와 runtime 출력을 대조한다."
+    },
+    run: {
+      name: "폐루프 평가", role: "제어 담당·worker", record: "Trial별 원신호", art: "workers",
+      rule: "방법과 조건을 ID로 짝지어 실행한다. 파일럿의 peak RSS와 내부 thread로 동시 worker 수를 정하고 추종, 명령, 포화 상태를 기록한다."
+    },
+    check: {
+      name: "독립 검산", role: "읽기 전용 검토자", record: "검산 기록", art: "replay",
+      rule: "원신호에서 같은 시간축·평가 창·지표로 다시 계산한다. 정상 조건과 경계 조건에서 실패 수, 물리 한계와 가정까지 확인한다."
+    },
+    report: {
+      name: "도표·원고·인계", role: "도표·통합 담당", record: "도판·주장 기록", art: "manuscript",
+      rule: "같은 조건 순서로 모델 예측오차와 추종오차를 그린다. 각 문장에 조건, 단위, trial ID, 근거와 반례를 연결한다."
+    },
+    decision: {
+      name: "변경 이유 기록", role: "연구 책임자", record: "결정 기록", art: "revise",
+      rule: "비교군, 보호 조건, 제외 기준이나 주지표를 왜 바꾸는지 적는다. 새 조건을 적용할 버전과 기존 결과의 범위를 남긴다."
+    },
+    policy: {
+      name: "공통 기준 갱신", role: "통합 담당", record: "AGENTS.md", art: "brief",
+      rule: "현재 데이터·모델·controller 버전과 실행 범위를 적는다. 각 역할에 읽을 근거, 쓸 경로, 넘길 산출물을 명시한다."
+    },
+    skill: {
+      name: "반복 절차 갱신", role: "작업 담당", record: "지침·검사 코드", art: "registry",
+      rule: "다음 실험에서도 반복될 검사를 작업 지침과 코드에 남긴다. 예를 들어 저장한 time vector를 다시 읽어 shape와 단위를 검사한다."
+    },
+    handoff: {
+      name: "다음 작업 인계", role: "통합 담당", record: "인계 메모", art: "assignment",
+      rule: "다음 담당자에게 기준 버전, 완료한 trial, 검증 결과, 남은 질문을 넘긴다. 작업 진입점과 완료 기준을 자료 경로에 연결한다."
+    },
+    pause: {
+      name: "체크포인트 저장", role: "실행 관리자", record: "중단 기록", art: "registry",
+      rule: "새 trial 배정을 멈추고 ID별 완료·미완료·실패 상태와 시도별 로그를 저장한다."
+    },
+    keep: {
+      name: "완료 결과 재사용", role: "자료 검토자", record: "입력·결과 hash", art: "brief",
+      rule: "코드·모델·controller 설정·결과의 버전과 hash를 대조한다. 완전한 결과는 기존 trial ID에 연결한다."
+    },
+    retry: {
+      name: "미완료 ID 재시도", role: "계산 worker", record: "시도별 로그", art: "retry",
+      rule: "부분 결과와 실패 로그를 보관한다. 미완료 trial은 같은 설정·seed로 재시도하고 시도 번호를 따로 남긴다."
+    },
+    merge: {
+      name: "ID별 재집계", role: "통합 담당", record: "결과 목록", art: "registry",
+      rule: "신규와 재사용 trial을 고유 ID로 합쳐 누락과 중복을 확인한다. 수치 종료와 물리·실시간 판정을 각각 기록한다."
+    },
+    replay: {
+      name: "원자료와 대조", role: "독립 검토자", record: "검산표", art: "replay",
+      rule: "좌표계, 부호, sample rate, 시간 원점, 평가 창을 맞추고 원신호에서 추종오차와 토크 지표를 다시 계산한다."
+    },
+    match: {
+      name: "도표와 수치 대조", role: "도표 담당", record: "그림·표", art: "figure",
+      rule: "검산된 표에서 도판을 생성한다. 단위, 짝지은 조건 수, 실패·제외 처리와 캡션을 맞추고 최종 출력 크기에서 읽어 본다."
+    },
+    revise: {
+      name: "차이 원인 찾기", role: "검토자·통합 담당", record: "수정 근거", art: "revise",
+      rule: "단위 변환, 필터, 평가 창 순으로 처음 달라진 중간값을 찾는다. 전처리에 따라 순위가 바뀌면 적용 조건을 기록하고 다시 검산한다."
+    },
+    claim: {
+      name: "주장 범위 확정", role: "통합 담당", record: "주장 기록", art: "manuscript",
+      rule: "가상 예제의 Heavy payload는 토크 예측오차가 낮고 추종오차가 높다. 모델, 시뮬레이션, 실측에서 각각 확인한 범위를 문장에 적는다."
+    }
+  };
+  const scenes = {
+    flow: {
+      initial: "plan", order: ["plan","train","bind","run","check","report"],
+      route: "비교 조건을 확정하고 학습한다. 모델의 runtime 출력을 확인하고 폐루프에서 평가한 뒤, 독립 검산과 도표·원고 작업을 진행한다.",
+      edges: [["plan","train","next"],["train","bind","next"],["bind","run","turn"],
+        ["run","check","next"],["check","report","next"]]
+    },
+    rules: {
+      initial: "decision", order: ["decision","policy","skill","handoff"],
+      route: "변경 이유에서 공통 기준과 반복 절차를 갱신한다. 두 기록은 다음 작업 인계에 쓰인다.",
+      edges: [["decision","policy","first"],["decision","skill","lower"],
+        ["policy","handoff","upper"],["skill","handoff","last"]]
+    },
+    resume: {
+      initial: "pause", order: ["pause","keep","retry","merge"],
+      route: "중단 기록에서 완료 작업은 재사용하고 미완료 작업은 재시도한다. 두 경로를 작업 ID별로 합친다.",
+      edges: [["pause","keep","first"],["pause","retry","lower"],
+        ["keep","merge","upper"],["retry","merge","last"]]
+    },
+    audit: {
+      initial: "replay", order: ["replay","match","revise","claim"],
+      route: "원자료와 일치하면 도표와 주장을 확정한다. 차이가 있으면 원인을 검토한 뒤 원자료 대조로 돌아간다.",
+      edges: [["replay","match","first"],["replay","revise","lower"],
+        ["match","claim","upper"],["revise","replay","return"]]
+    }
+  };
+  const slots = ["a","b","c","d","e","f"];
+  const elements = new Map();
+  let sceneId = "";
+  let stageId = "";
+  let frameRequest = 0;
+
+  function drawObject(plate, name) {
+    const shape = document.getElementById("hm-" + name);
+    plate.append(...Array.from(shape.children, child => child.cloneNode(true)));
+    for (const use of plate.querySelectorAll("use")) {
+      const part = document.getElementById(use.getAttribute("href").slice(1)).cloneNode(true);
+      part.removeAttribute("id");
+      const dx = use.getAttribute("x") || 0;
+      const dy = use.getAttribute("y") || 0;
+      part.setAttribute("transform", "translate(" + dx + " " + dy + ")");
+      use.replaceWith(part);
+    }
+  }
+
+  function createNode(key, index) {
+    const step = steps[key];
+    const node = document.createElement("div");
+    node.className = "hm-node";
+    node.style.gridArea = slots[index];
+    const art = document.createElement("label");
+    art.className = "hm-object cursor-interaction";
+    art.htmlFor = "hm-step-" + key;
+    art.setAttribute("aria-hidden", "true");
+    const plate = document.createElementNS(ns, "svg");
+    plate.setAttribute("viewBox", "0 0 160 88");
+    plate.setAttribute("focusable", "false");
+    drawObject(plate, step.art);
+    art.append(plate);
+
+    const words = document.createElement("div");
+    words.className = "hm-words";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn";
+    button.id = art.htmlFor;
+    button.dataset.stage = key;
+    button.textContent = step.name;
+    button.setAttribute("aria-label", step.name + ", " + step.role + ", " + step.record);
+    button.setAttribute("aria-controls", detail.id);
+    const meta = document.createElement("span");
+    meta.className = "hm-person text-small";
+    const role = document.createElement("span");
+    role.textContent = step.role;
+    const record = document.createElement("span");
+    record.textContent = "· " + step.record;
+    meta.append(role, " ", record);
+    words.append(button, meta);
+    node.append(art, words);
+    elements.set(key, {node, button, art});
+    return node;
+  }
+
+  function setSelection(scene, stage) {
+    if (!Object.hasOwn(scenes, scene)) return;
+    const data = scenes[scene];
+    const nextStage = data.order.includes(stage) ? stage : data.initial;
+    if (sceneId === scene && stageId === nextStage) return;
+    if (sceneId !== scene) {
+      sceneId = scene;
+      nodes.dataset.scene = scene;
+      routeDescription.textContent = data.route;
+      elements.clear();
+      nodes.replaceChildren(...data.order.map(createNode));
+      for (const button of views) {
+        button.setAttribute("aria-pressed", String(button.dataset.view === scene));
+        button.setAttribute("aria-controls", board.id);
+      }
+    }
+    stageId = nextStage;
+    for (const [key, item] of elements) {
+      const chosen = key === stageId;
+      item.node.dataset.selected = chosen ? "yes" : "no";
+      item.button.setAttribute("aria-pressed", String(chosen));
+    }
+    detailTitle.textContent = steps[stageId].record;
+    detailValue.textContent = steps[stageId].rule;
+    queueDraw();
+  }
+
+  function queueDraw() {
+    if (frameRequest) return;
+    frameRequest = requestAnimationFrame(() => { frameRequest = 0; drawWires(); });
+  }
+
+  function drawWires() {
+    if (!sceneId) return;
+    const box = board.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    wires.setAttribute("viewBox", [0,0,box.width,box.height].join(" "));
+    const mobile = getComputedStyle(nodes).display === "flex";
+    const bounds = new Map();
+    for (const [key, item] of elements) {
+      const rect = item.art.getBoundingClientRect();
+      const x = rect.left - box.left, y = rect.top - box.top;
+      bounds.set(key, {
+        left:x + rect.width*.067, right:x + rect.width*.921, cx:x + rect.width*.50,
+        top:y + rect.height*.055, bottom:y + rect.height*.915, cy:y + rect.height*.49
+      });
+    }
+    const all = Array.from(bounds.values());
+    const leftLane = Math.min(...all.map(b => b.left)) - 14;
+    const rightLane = Math.max(...all.map(b => b.right)) + 14;
+    const pathFor = (a, b, kind) => {
+      if (mobile) {
+        if (kind === "lower" || kind === "upper" || kind === "return") {
+          const side = kind === "upper" ? "right" : "left";
+          const sign = side === "right" ? 1 : -1;
+          const lane = kind === "return" ? 2 : (sign > 0 ? rightLane : leftLane);
+          const offset = kind === "return" ? 9 : 0;
+          return ["M",a[side]+4*sign,a.cy+offset,"H",lane,"V",b.cy+offset,"H",b[side]+5*sign].join(" ");
+        }
+        return ["M",a.cx,a.bottom+2,"L",b.cx,b.top-3].join(" ");
+      }
+      if (kind === "turn") {
+        return ["M",a.right+6,a.cy,"H",box.width-6,"V",b.cy,"H",b.right+7].join(" ");
+      }
+      if (kind === "return") {
+        return ["M",a.left-5,a.cy+9,"H",a.left-22,"V",box.height-4,"H",7,"V",b.cy+9,"H",b.left-6].join(" ");
+      }
+      const forward = b.cx > a.cx;
+      const start = forward ? a.right+6 : a.left-6;
+      const end = forward ? b.left-7 : b.right+7;
+      const middle = (start+end)/2;
+      return ["M",start,a.cy,"H",middle,"V",b.cy,"H",end].join(" ");
+    };
+    const paths = scenes[sceneId].edges.map(([from, to, kind]) => {
+      const path = document.createElementNS(ns, "path");
+      const selected = to === stageId || (from === stageId && to !== scenes[sceneId].initial);
+      path.setAttribute("class", "hm-wire" + (selected ? " hm-active" : "") + (kind === "return" ? " hm-return" : ""));
+      path.setAttribute("d", pathFor(bounds.get(from), bounds.get(to), kind));
+      path.setAttribute("marker-end", selected ? "url(#hm-arrow-active)" : "url(#hm-arrow)");
+      return path;
+    });
+    lines.replaceChildren(...paths);
+  }
+
+  for (const button of views) button.addEventListener("click", () => {
+    const scene = button.dataset.view;
+    setSelection(scene, scene === sceneId ? stageId : scenes[scene].initial);
+  });
+  nodes.addEventListener("click", event => {
+    const button = event.target.closest("button[data-stage]");
+    if (button) setSelection(sceneId, button.dataset.stage);
+  });
+  setSelection("flow", scenes.flow.initial);
+  new ResizeObserver(queueDraw).observe(board);
+  if (document.fonts) document.fonts.ready.then(queueDraw);
+})();
+</script>
+</body>
+</html>

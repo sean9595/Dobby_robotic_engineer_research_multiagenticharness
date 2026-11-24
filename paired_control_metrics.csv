@@ -1,0 +1,7 @@
+case,baseline_torque_rmse_nm,learned_torque_rmse_nm,baseline_tracking_rmse_mrad,learned_tracking_rmse_mrad
+Nominal / slow,1.30,0.70,8.0,7.0
+Nominal / fast,2.10,1.10,16.0,14.5
+Light payload,2.70,1.55,17.0,15.5
+Heavy payload,3.50,2.35,24.0,25.5
+Force pulse,3.10,2.05,21.0,21.0
+Fast reversal,2.85,3.05,19.5,21.0
